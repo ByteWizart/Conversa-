@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Círculo — Grupo de conversa</title>
+<title>Converaê — Grupo de conversa</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -70,7 +70,7 @@ form#send .btn{width:auto;padding:0 22px}
 
 <section id="auth">
   <div class="card">
-    <h1 class="serif">Círculo<span>.</span></h1>
+    <h1 class="serif">Converaê<span>.</span></h1>
     <p class="sub">Conversas em grupo, em tempo real.</p>
     <input id="name" placeholder="Seu nome (só ao criar conta)" autocomplete="nickname">
     <input id="email" type="email" placeholder="E-mail" autocomplete="email">
@@ -83,7 +83,7 @@ form#send .btn{width:auto;padding:0 22px}
 
 <section id="app" class="hidden">
   <aside id="side">
-    <div class="brand serif">Círculo<span>.</span></div>
+    <div class="brand serif">Converaê<span>.</span></div>
     <div class="sec">Salas <button id="newRoom" title="Nova sala">+</button></div>
     <div id="rooms"></div>
     <div class="me"><b id="meName"></b><button id="logout">Sair</button></div>
@@ -106,16 +106,21 @@ const $ = id => document.getElementById(id);
 let user = null, room = null, channel = null;
 
 const nameOf = u => (u.user_metadata && u.user_metadata.name) || u.email.split('@')[0];
+const configOk = () => !SUPABASE_URL.includes('SEU-PROJETO') && !SUPABASE_ANON_KEY.includes('SUA_ANON');
+const NOCONF = 'Falta configurar: troque SUPABASE_URL e SUPABASE_ANON_KEY no index.html pelos dados do seu projeto Supabase.';
+const NONET = 'Não foi possível conectar ao Supabase. Confira a URL e a chave no index.html, sua internet, e abra o site fora do preview do Claude (ele bloqueia conexões externas).';
+const friendly = m => /fetch|network/i.test(m || '') ? NONET : m;
 const showErr = m => $('err').textContent = m || '';
 
 async function auth(kind){
   showErr();
+  if(!configOk()) return showErr(NOCONF);
   const email = $('email').value.trim(), password = $('pass').value;
   if(!email || password.length < 6) return showErr('Informe e-mail e senha (mín. 6 caracteres).');
   const r = kind === 'signup'
     ? await sb.auth.signUp({email, password, options:{data:{name:$('name').value.trim() || email.split('@')[0]}}})
     : await sb.auth.signInWithPassword({email, password});
-  if(r.error) return showErr(r.error.message);
+  if(r.error) return showErr(friendly(r.error.message));
   if(kind === 'signup' && !r.data.session) showErr('Conta criada! Confirme o e-mail e entre.');
 }
 $('login').onclick = () => auth('login');
@@ -132,7 +137,7 @@ sb.auth.onAuthStateChange((_e, session) => {
 
 async function loadRooms(){
   const {data, error} = await sb.from('rooms').select('*').order('created_at');
-  if(error) return alert(error.message);
+  if(error) return alert(friendly(error.message));
   const box = $('rooms'); box.innerHTML = '';
   data.forEach(r => {
     const b = document.createElement('button');
