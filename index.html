@@ -101,12 +101,20 @@ form#send .btn{width:auto;padding:0 22px}
 const SUPABASE_URL = 'https://SEU-PROJETO.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_SUA_CHAVE'; // nova chave publicável (nunca use a sb_secret_ aqui)
 
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const sb = supabase.createClient(SUPABASE_URL.trim(), SUPABASE_PUBLISHABLE_KEY.trim());
 const $ = id => document.getElementById(id);
 let user = null, room = null, channel = null;
 
 const nameOf = u => (u.user_metadata && u.user_metadata.name) || u.email.split('@')[0];
-const configOk = () => !SUPABASE_URL.includes('SEU-PROJETO') && !SUPABASE_PUBLISHABLE_KEY.includes('SUA_CHAVE') && !SUPABASE_PUBLISHABLE_KEY.startsWith('sb_secret_');
+const cfgError = () => {
+  const u = SUPABASE_URL.trim(), k = SUPABASE_PUBLISHABLE_KEY.trim();
+  if(/SEU-PROJETO/i.test(u) || !/^https?:\/\/[^\s]+$/.test(u)) return 'URL do Supabase inválida: "' + u + '". Use o formato https://abcdefgh.supabase.co';
+  if(/supabase\.com/i.test(u)) return 'Essa é a URL do painel, não a do projeto. A URL certa termina em .supabase.co';
+  if(/\/(rest|auth)\/v1/.test(u)) return 'Remova o /rest/v1 do final da URL. Use só https://abcdefgh.supabase.co';
+  if(k.startsWith('sb_secret_')) return 'Você colou a chave SECRETA (sb_secret_). Use a chave Publishable, que começa com sb_publishable_.';
+  if(/SUA_CHAVE/.test(k) || k.length < 20) return 'A chave ainda é o texto de exemplo. Cole a Publishable key (sb_publishable_...).';
+  return '';
+};
 const NOCONF = 'Falta configurar: troque SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY no index.html pelos dados do seu projeto Supabase (a chave deve começar com sb_publishable_).';
 const NONET = 'Não foi possível conectar ao Supabase. Confira a URL e a chave no index.html, sua internet, e abra o site fora do preview do Claude (ele bloqueia conexões externas).';
 const friendly = m => /fetch|network/i.test(m || '') ? NONET : m;
@@ -114,7 +122,7 @@ const showErr = m => $('err').textContent = m || '';
 
 async function auth(kind){
   showErr();
-  if(!configOk()) return showErr(NOCONF);
+  const ce = cfgError(); if(ce) return showErr(ce);
   const email = $('email').value.trim(), password = $('pass').value;
   if(!email || password.length < 6) return showErr('Informe e-mail e senha (mín. 6 caracteres).');
   const r = kind === 'signup'
