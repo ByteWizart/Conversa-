@@ -58,6 +58,20 @@ header h2{font-size:20px;font-weight:500}
 form#send{display:flex;gap:10px;padding:14px 24px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
 form#send input{margin:0;flex:1}
 form#send .btn{width:auto;padding:0 22px}
+
+.callbtn{margin-left:auto;background:transparent;border:1px solid var(--gold);color:var(--gold);border-radius:10px;padding:8px 14px;cursor:pointer;transition:.2s;white-space:nowrap}
+.callbtn:hover:not(:disabled){background:var(--gold);color:#16120a}
+.callbtn:disabled{opacity:.35;cursor:default}
+#callbar{display:flex;align-items:center;gap:10px;padding:10px 24px;background:#14110a;border-bottom:1px solid #3a3220;flex-wrap:wrap}
+#members{flex:1;display:flex;gap:8px;flex-wrap:wrap;min-width:0}
+.chip{display:flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:99px;background:var(--panel2);font-size:13px}
+.chip i{width:8px;height:8px;border-radius:50%;background:#7fbf8f;display:inline-block;animation:pulse 1.6s infinite}
+.chip.wait i{background:var(--muted);animation:none}
+@keyframes pulse{50%{opacity:.35}}
+#callbar button{background:none;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+#callbar button.end{border-color:#a24a4a;color:#e07a7a}
+#callbar button.off{background:#3a1f1f}
+@media(max-width:760px){#callbar{padding:10px 14px}}
 ::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:#262633;border-radius:8px}
 @media(max-width:760px){
  #app{grid-template-columns:1fr}
@@ -92,7 +106,9 @@ form#send .btn{width:auto;padding:0 22px}
     <div class="me"><b id="meName"></b><button id="logout">Sair</button></div>
   </aside>
   <main>
-    <header><button id="menu" aria-label="Salas">☰</button><h2 class="serif" id="roomTitle">Selecione uma sala</h2></header>
+    <header><button id="menu" aria-label="Salas">☰</button><h2 class="serif" id="roomTitle">Selecione uma sala</h2><button class="callbtn" id="callBtn" disabled>📞 Ligar</button></header>
+    <div id="callbar" class="hidden"><div id="members"></div><button id="muteBtn">🎙️ Mudo</button><button id="hang" class="end">Desligar</button></div>
+    <div id="audios"></div>
     <div id="msgs"><div class="empty">Escolha uma sala para começar.</div></div>
     <form id="send"><input id="text" placeholder="Escreva uma mensagem…" maxlength="2000" autocomplete="off" disabled><button class="btn">Enviar</button></form>
   </main>
@@ -107,6 +123,7 @@ const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_fqHLWFF5bemkko5cVl3GIQ_z18HiGnZ
 const sb = supabase.createClient(SUPABASE_URL.trim(), SUPABASE_PUBLISHABLE_KEY.trim());
 const $ = id => document.getElementById(id);
 let user = null, room = null, channel = null;
+let callCh = null, localStream = null, peers = {}, members = [], announced = false;
 
 const nameOf = u => (u.user_metadata && u.user_metadata.name) || u.email.split('@')[0];
 const cfgError = () => {
@@ -143,7 +160,7 @@ sb.auth.onAuthStateChange((_e, session) => {
   $('auth').classList.toggle('hidden', !!user);
   $('app').classList.toggle('hidden', !user);
   if(user){ $('meName').textContent = nameOf(user); loadRooms(); }
-  else { if(channel) sb.removeChannel(channel); room = null; }
+  else { if(callCh) hangup(); if(channel) sb.removeChannel(channel); room = null; }
 });
 
 async function loadRooms(){
@@ -187,7 +204,9 @@ function addMsg(m){
 }
 
 async function openRoom(r){
+  if(callCh) hangup();
   room = r;
+  $('callBtn').disabled = false;
   document.querySelectorAll('.room').forEach(b => b.classList.toggle('on', b.textContent === '# ' + r.name));
   $('roomTitle').textContent = r.name;
   $('side').classList.remove('open');
@@ -215,6 +234,113 @@ $('send').onsubmit = async e => {
 
 $('menu').onclick = () => $('side').classList.toggle('open');
 
+// ===== Ligação de voz em grupo (WebRTC + Supabase Realtime) =====
+const ICE = {iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
+const signal = (to, type, data) => callCh && callCh.send({type:'broadcast', event:'signal', payload:{from:user.id, to, type, data}});
+
+function mkPeer(id){
+  const pc = new RTCPeerConnection(ICE);
+  localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  pc.onicecandidate = e => e.candidate && signal(id, 'ice', e.candidate.toJSON());
+  pc.ontrack = e => {
+    let a = document.getElementById('a-' + id);
+    if(!a){ a = document.createElement('audio'); a.id = 'a-' + id; a.autoplay = true; $('audios').appendChild(a); }
+    a.srcObject = e.streams[0];
+  };
+  pc.onconnectionstatechange = () => {
+    if(pc.connectionState === 'failed') dropPeer(id);
+    renderCall();
+  };
+  return peers[id] = {pc, pending:[]};
+}
+function dropPeer(id){
+  const p = peers[id]; if(!p) return;
+  p.pc.close(); delete peers[id];
+  const a = document.getElementById('a-' + id); if(a) a.remove();
+  renderCall();
+}
+async function flush(p){ for(const c of p.pending.splice(0)) try{ await p.pc.addIceCandidate(c); }catch(e){} }
+
+async function onSignal({payload:m}){
+  if(m.to !== user.id) return;
+  let p = peers[m.from];
+  try{
+    if(m.type === 'offer'){
+      p = p || mkPeer(m.from);
+      await p.pc.setRemoteDescription(m.data); await flush(p);
+      const ans = await p.pc.createAnswer(); await p.pc.setLocalDescription(ans);
+      signal(m.from, 'answer', p.pc.localDescription.toJSON());
+    } else if(!p) return;
+    else if(m.type === 'answer'){ await p.pc.setRemoteDescription(m.data); await flush(p); }
+    else if(m.type === 'ice'){ p.pc.remoteDescription ? await p.pc.addIceCandidate(m.data) : p.pending.push(m.data); }
+  }catch(e){ console.warn('sinalização:', e); }
+}
+
+async function onSync(){
+  if(!callCh) return;
+  const st = callCh.presenceState();
+  members = Object.entries(st).map(([id, v]) => ({id, name: v[0].name}));
+  if(!announced && members.some(m => m.id === user.id)){
+    announced = true;
+    if(members.length === 1 && room)
+      sb.from('messages').insert({room_id: room.id, user_name: nameOf(user), content: '📞 iniciou uma ligação de voz. Clique em "Ligar" para entrar.'});
+  }
+  Object.keys(peers).forEach(id => { if(!st[id]) dropPeer(id); });
+  // quem tem o menor id oferece a conexão (evita oferta dupla)
+  for(const m of members){
+    if(m.id === user.id || peers[m.id] || user.id > m.id) continue;
+    const p = mkPeer(m.id);
+    try{ const o = await p.pc.createOffer(); await p.pc.setLocalDescription(o); signal(m.id, 'offer', p.pc.localDescription.toJSON()); }
+    catch(e){ console.warn(e); }
+  }
+  renderCall();
+}
+
+function renderCall(){
+  const box = $('members'); box.innerHTML = '';
+  members.forEach(m => {
+    const c = document.createElement('span');
+    const ok = m.id === user.id || (peers[m.id] && peers[m.id].pc.connectionState === 'connected');
+    c.className = 'chip' + (ok ? '' : ' wait');
+    const dot = document.createElement('i');
+    c.append(dot, document.createTextNode(m.id === user.id ? m.name + ' (você)' : m.name));
+    box.appendChild(c);
+  });
+}
+
+async function startCall(){
+  if(!room || callCh) return;
+  try{
+    localStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
+  }catch(e){ return alert('Não foi possível usar o microfone. Permita o acesso e abra o site em HTTPS.'); }
+  announced = false; members = [];
+  callCh = sb.channel('call-' + room.id, {config:{presence:{key:user.id}}});
+  callCh.on('broadcast', {event:'signal'}, onSignal)
+        .on('presence', {event:'sync'}, onSync)
+        .subscribe(async st => { if(st === 'SUBSCRIBED') await callCh.track({name: nameOf(user)}); });
+  $('callbar').classList.remove('hidden');
+  $('callBtn').textContent = '📴 Sair';
+  $('muteBtn').classList.remove('off'); $('muteBtn').textContent = '🎙️ Mudo';
+}
+
+function hangup(){
+  Object.keys(peers).forEach(dropPeer);
+  if(localStream){ localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  if(callCh){ sb.removeChannel(callCh); callCh = null; }
+  members = [];
+  $('callbar').classList.add('hidden');
+  $('callBtn').textContent = '📞 Ligar';
+}
+
+$('callBtn').onclick = () => callCh ? hangup() : startCall();
+$('hang').onclick = hangup;
+$('muteBtn').onclick = () => {
+  if(!localStream) return;
+  const t = localStream.getAudioTracks()[0]; t.enabled = !t.enabled;
+  $('muteBtn').classList.toggle('off', !t.enabled);
+  $('muteBtn').textContent = t.enabled ? '🎙️ Mudo' : '🔇 Mutado';
+};
+
 // Teste de ligação com o Supabase
 (async () => {
   const st = $('status');
@@ -224,6 +350,7 @@ $('menu').onclick = () => $('side').classList.toggle('open');
   try {
     const {error} = await sb.from('rooms').select('id').limit(1);
     if(!error) return set('ok', '● Conectado ao Supabase');
+    if(/permission denied/i.test(error.message)) return set('ok', '● Conectado ao Supabase (faça login para ver as salas)');
     if(/fetch|network/i.test(error.message)) return set('bad', NONET);
     if(/relation|does not exist|schema cache/i.test(error.message)) return set('bad', 'Conectado, mas faltam as tabelas: rode o schema.sql no SQL Editor.');
     set('bad', 'Erro: ' + error.message);
