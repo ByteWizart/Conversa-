@@ -95,19 +95,19 @@ form#send .btn{width:auto;padding:0 22px}
   </main>
 </section>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
 <script>
-// 1) Cole aqui os dados do seu projeto (Supabase > Project Settings > API)
+// Cole aqui os dados do seu projeto: Supabase > Connect (ou Settings > API Keys > Publishable key)
 const SUPABASE_URL = 'https://SEU-PROJETO.supabase.co';
-const SUPABASE_ANON_KEY = 'SUA_ANON_KEY';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_SUA_CHAVE'; // nova chave publicável (nunca use a sb_secret_ aqui)
 
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $ = id => document.getElementById(id);
 let user = null, room = null, channel = null;
 
 const nameOf = u => (u.user_metadata && u.user_metadata.name) || u.email.split('@')[0];
-const configOk = () => !SUPABASE_URL.includes('SEU-PROJETO') && !SUPABASE_ANON_KEY.includes('SUA_ANON');
-const NOCONF = 'Falta configurar: troque SUPABASE_URL e SUPABASE_ANON_KEY no index.html pelos dados do seu projeto Supabase.';
+const configOk = () => !SUPABASE_URL.includes('SEU-PROJETO') && !SUPABASE_PUBLISHABLE_KEY.includes('SUA_CHAVE') && !SUPABASE_PUBLISHABLE_KEY.startsWith('sb_secret_');
+const NOCONF = 'Falta configurar: troque SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY no index.html pelos dados do seu projeto Supabase (a chave deve começar com sb_publishable_).';
 const NONET = 'Não foi possível conectar ao Supabase. Confira a URL e a chave no index.html, sua internet, e abra o site fora do preview do Claude (ele bloqueia conexões externas).';
 const friendly = m => /fetch|network/i.test(m || '') ? NONET : m;
 const showErr = m => $('err').textContent = m || '';
