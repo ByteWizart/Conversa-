@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Círculo — Grupo de conversa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0b0f;--panel:#111118;--panel2:#16161f;--line:#23232f;--text:#ececf1;--muted:#8a8a9a;--gold:#c9a96a;--mine:#1d1a14;--r:14px}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:radial-gradient(900px 500px at 80% -10%,#1a1620 0,transparent 60%),var(--bg);color:var(--text);font:15px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+.serif{font-family:'Playfair Display',Georgia,serif}
+.hidden{display:none!important}
+/* auth */
+#auth{min-height:100%;display:grid;place-items:center;padding:24px}
+.card{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:36px 30px;box-shadow:0 30px 80px #0008}
+.card h1{font-size:30px;font-weight:500;text-align:center}
+.card h1 span{color:var(--gold)}
+.card p.sub{color:var(--muted);text-align:center;margin:6px 0 26px;font-size:14px}
+input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;outline:0;transition:.2s}
+input:focus{border-color:var(--gold);box-shadow:0 0 0 3px #c9a96a22}
+.btn{width:100%;padding:12px;border-radius:10px;border:1px solid var(--gold);background:var(--gold);color:#16120a;font-weight:600;cursor:pointer;transition:.2s}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent;color:var(--gold);margin-top:8px}
+#err{color:#e07a7a;font-size:13px;min-height:18px;margin-top:10px;text-align:center}
+/* app */
+#app{height:100%;display:grid;grid-template-columns:270px 1fr}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.brand{padding:22px 20px 14px;font-size:22px}
+.brand span{color:var(--gold)}
+.sec{padding:8px 20px;color:var(--muted);font-size:11px;letter-spacing:.14em;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
+.sec button{background:none;border:1px solid var(--line);border-radius:8px;width:24px;height:24px;cursor:pointer;color:var(--gold)}
+#rooms{flex:1;overflow:auto;padding:4px 10px}
+.room{display:block;width:100%;text-align:left;background:none;border:0;padding:10px 12px;border-radius:10px;cursor:pointer;color:var(--muted);transition:.15s}
+.room:hover{background:var(--panel2);color:var(--text)}
+.room.on{background:var(--panel2);color:var(--text);box-shadow:inset 2px 0 var(--gold)}
+.me{border-top:1px solid var(--line);padding:14px 20px;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.me b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me button{background:none;border:0;color:var(--muted);cursor:pointer;font-size:13px}
+.me button:hover{color:var(--gold)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%}
+header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;background:#0b0b0fcc;backdrop-filter:blur(8px)}
+header h2{font-size:20px;font-weight:500}
+#menu{display:none;background:none;border:1px solid var(--line);border-radius:8px;width:36px;height:36px;cursor:pointer}
+#msgs{flex:1;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+.empty{margin:auto;color:var(--muted);text-align:center}
+.m{max-width:min(560px,82%);padding:10px 14px;border-radius:var(--r);background:var(--panel2);border:1px solid var(--line);animation:in .25s ease}
+.m.mine{align-self:flex-end;background:var(--mine);border-color:#3a3220}
+.m .who{font-size:12px;color:var(--gold);font-weight:600;margin-bottom:2px}
+.m .t{white-space:pre-wrap;word-break:break-word}
+.m time{display:block;font-size:11px;color:var(--muted);margin-top:4px;text-align:right}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+form#send{display:flex;gap:10px;padding:14px 24px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+form#send input{margin:0;flex:1}
+form#send .btn{width:auto;padding:0 22px}
+::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:#262633;border-radius:8px}
+@media(max-width:760px){
+ #app{grid-template-columns:1fr}
+ aside{position:fixed;inset:0 25% 0 0;z-index:5;transform:translateX(-100%);transition:.25s}
+ aside.open{transform:none;box-shadow:0 0 0 100vmax #0009}
+ #menu{display:block}
+ header,form#send,#msgs{padding-left:14px;padding-right:14px}
+}
+</style>
+</head>
+<body>
+
+<section id="auth">
+  <div class="card">
+    <h1 class="serif">Círculo<span>.</span></h1>
+    <p class="sub">Conversas em grupo, em tempo real.</p>
+    <input id="name" placeholder="Seu nome (só ao criar conta)" autocomplete="nickname">
+    <input id="email" type="email" placeholder="E-mail" autocomplete="email">
+    <input id="pass" type="password" placeholder="Senha (mín. 6 caracteres)" autocomplete="current-password">
+    <button class="btn" id="login">Entrar</button>
+    <button class="btn ghost" id="signup">Criar conta</button>
+    <div id="err"></div>
+  </div>
+</section>
+
+<section id="app" class="hidden">
+  <aside id="side">
+    <div class="brand serif">Círculo<span>.</span></div>
+    <div class="sec">Salas <button id="newRoom" title="Nova sala">+</button></div>
+    <div id="rooms"></div>
+    <div class="me"><b id="meName"></b><button id="logout">Sair</button></div>
+  </aside>
+  <main>
+    <header><button id="menu" aria-label="Salas">☰</button><h2 class="serif" id="roomTitle">Selecione uma sala</h2></header>
+    <div id="msgs"><div class="empty">Escolha uma sala para começar.</div></div>
+    <form id="send"><input id="text" placeholder="Escreva uma mensagem…" maxlength="2000" autocomplete="off" disabled><button class="btn">Enviar</button></form>
+  </main>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// 1) Cole aqui os dados do seu projeto (Supabase > Project Settings > API)
+const SUPABASE_URL = 'https://SEU-PROJETO.supabase.co';
+const SUPABASE_ANON_KEY = 'SUA_ANON_KEY';
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = id => document.getElementById(id);
+let user = null, room = null, channel = null;
+
+const nameOf = u => (u.user_metadata && u.user_metadata.name) || u.email.split('@')[0];
+const showErr = m => $('err').textContent = m || '';
+
+async function auth(kind){
+  showErr();
+  const email = $('email').value.trim(), password = $('pass').value;
+  if(!email || password.length < 6) return showErr('Informe e-mail e senha (mín. 6 caracteres).');
+  const r = kind === 'signup'
+    ? await sb.auth.signUp({email, password, options:{data:{name:$('name').value.trim() || email.split('@')[0]}}})
+    : await sb.auth.signInWithPassword({email, password});
+  if(r.error) return showErr(r.error.message);
+  if(kind === 'signup' && !r.data.session) showErr('Conta criada! Confirme o e-mail e entre.');
+}
+$('login').onclick = () => auth('login');
+$('signup').onclick = () => auth('signup');
+$('logout').onclick = () => sb.auth.signOut();
+
+sb.auth.onAuthStateChange((_e, session) => {
+  user = session ? session.user : null;
+  $('auth').classList.toggle('hidden', !!user);
+  $('app').classList.toggle('hidden', !user);
+  if(user){ $('meName').textContent = nameOf(user); loadRooms(); }
+  else { if(channel) sb.removeChannel(channel); room = null; }
+});
+
+async function loadRooms(){
+  const {data, error} = await sb.from('rooms').select('*').order('created_at');
+  if(error) return alert(error.message);
+  const box = $('rooms'); box.innerHTML = '';
+  data.forEach(r => {
+    const b = document.createElement('button');
+    b.className = 'room' + (room && room.id === r.id ? ' on' : '');
+    b.textContent = '# ' + r.name;
+    b.onclick = () => openRoom(r);
+    box.appendChild(b);
+  });
+  if(!room && data[0]) openRoom(data[0]);
+}
+
+$('newRoom').onclick = async () => {
+  const name = (prompt('Nome da nova sala:') || '').trim();
+  if(!name) return;
+  const {data, error} = await sb.from('rooms').insert({name}).select().single();
+  if(error) return alert(error.message);
+  room = data; loadRooms(); openRoom(data);
+};
+
+function fmt(d){ return new Date(d).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+
+function addMsg(m){
+  const box = $('msgs');
+  const empty = box.querySelector('.empty'); if(empty) empty.remove();
+  if(box.querySelector('[data-id="'+m.id+'"]')) return;
+  const el = document.createElement('div');
+  el.className = 'm' + (m.user_id === user.id ? ' mine' : '');
+  el.dataset.id = m.id;
+  const who = document.createElement('div'); who.className = 'who'; who.textContent = m.user_name;
+  const t = document.createElement('div'); t.className = 't'; t.textContent = m.content;
+  const tm = document.createElement('time'); tm.textContent = fmt(m.created_at);
+  if(m.user_id !== user.id) el.append(who);
+  el.append(t, tm);
+  box.appendChild(el);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function openRoom(r){
+  room = r;
+  document.querySelectorAll('.room').forEach(b => b.classList.toggle('on', b.textContent === '# ' + r.name));
+  $('roomTitle').textContent = r.name;
+  $('side').classList.remove('open');
+  $('text').disabled = false; $('text').focus();
+  const box = $('msgs'); box.innerHTML = '<div class="empty">Carregando…</div>';
+  if(channel) await sb.removeChannel(channel);
+  const {data, error} = await sb.from('messages').select('*').eq('room_id', r.id).order('created_at').limit(200);
+  box.innerHTML = '';
+  if(error) return alert(error.message);
+  if(!data.length) box.innerHTML = '<div class="empty">Nenhuma mensagem ainda. Diga olá 👋</div>';
+  data.forEach(addMsg);
+  channel = sb.channel('room-' + r.id)
+    .on('postgres_changes', {event:'INSERT', schema:'public', table:'messages', filter:'room_id=eq.' + r.id}, p => addMsg(p.new))
+    .subscribe();
+}
+
+$('send').onsubmit = async e => {
+  e.preventDefault();
+  const content = $('text').value.trim();
+  if(!content || !room) return;
+  $('text').value = '';
+  const {error} = await sb.from('messages').insert({room_id: room.id, user_name: nameOf(user), content});
+  if(error){ alert(error.message); $('text').value = content; }
+};
+
+$('menu').onclick = () => $('side').classList.toggle('open');
+</script>
+</body>
+</html>
