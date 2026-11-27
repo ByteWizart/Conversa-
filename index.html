@@ -25,6 +25,8 @@ input:focus{border-color:var(--gold);box-shadow:0 0 0 3px #c9a96a22}
 .btn{width:100%;padding:12px;border-radius:10px;border:1px solid var(--gold);background:var(--gold);color:#16120a;font-weight:600;cursor:pointer;transition:.2s}
 .btn:hover{filter:brightness(1.08)}
 .btn.ghost{background:transparent;color:var(--gold);margin-top:8px}
+#status{font-size:12px;text-align:center;margin:-14px 0 18px;color:var(--muted)}
+#status.ok{color:#7fbf8f}#status.bad{color:#e07a7a}
 #err{color:#e07a7a;font-size:13px;min-height:18px;margin-top:10px;text-align:center}
 /* app */
 #app{height:100%;display:grid;grid-template-columns:270px 1fr}
@@ -72,6 +74,7 @@ form#send .btn{width:auto;padding:0 22px}
   <div class="card">
     <h1 class="serif">Converaê<span>.</span></h1>
     <p class="sub">Conversas em grupo, em tempo real.</p>
+    <div id="status">Verificando conexão…</div>
     <input id="name" placeholder="Seu nome (só ao criar conta)" autocomplete="nickname">
     <input id="email" type="email" placeholder="E-mail" autocomplete="email">
     <input id="pass" type="password" placeholder="Senha (mín. 6 caracteres)" autocomplete="current-password">
@@ -211,6 +214,21 @@ $('send').onsubmit = async e => {
 };
 
 $('menu').onclick = () => $('side').classList.toggle('open');
+
+// Teste de ligação com o Supabase
+(async () => {
+  const st = $('status');
+  const set = (c, t) => { st.className = c; st.textContent = t; };
+  const ce = cfgError();
+  if(ce) return set('bad', ce);
+  try {
+    const {error} = await sb.from('rooms').select('id').limit(1);
+    if(!error) return set('ok', '● Conectado ao Supabase');
+    if(/fetch|network/i.test(error.message)) return set('bad', NONET);
+    if(/relation|does not exist|schema cache/i.test(error.message)) return set('bad', 'Conectado, mas faltam as tabelas: rode o schema.sql no SQL Editor.');
+    set('bad', 'Erro: ' + error.message);
+  } catch(e){ set('bad', NONET); }
+})();
 </script>
 </body>
 </html>
